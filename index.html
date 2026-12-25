@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FTTP Mock Market Simulator | Jane Street Prep</title>
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151c2c',
+              900: '#0f172a',
+              950: '#090d16',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #090d16;
+      color: #f1f5f9;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Custom Dice Flip / Reveal Animation */
+    @keyframes diceReveal {
+      0% { transform: scale(0.8) rotateY(90deg); opacity: 0.4; }
+      60% { transform: scale(1.06) rotateY(-10deg); opacity: 1; }
+      100% { transform: scale(1) rotateY(0deg); opacity: 1; }
+    }
+    .animate-dice-reveal {
+      animation: diceReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Trade Log Slide-In */
+    @keyframes tradeSlide {
+      0% { transform: translateY(-6px); opacity: 0; }
+      100% { transform: translateY(0); opacity: 1; }
+    }
+    .animate-trade {
+      animation: tradeSlide 0.25s ease-out forwards;
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 9999px;
+      background: #1e293b;
+      outline: none;
+    }
+    input[type="range"].bid-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #10b981;
+      border: 2px solid #ecfdf5;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+    }
+    input[type="range"].ask-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f43f5e;
+      border: 2px solid #fff1f2;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(244, 63, 94, 0.5);
+    }
+    input[type="range"].bid-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #10b981;
+      border: 2px solid #ecfdf5;
+      cursor: pointer;
+    }
+    input[type="range"].ask-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #f43f5e;
+      border: 2px solid #fff1f2;
+      cursor: pointer;
+    }
+
+    /* Subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-100">
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20">
+          <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            FTTP Mock Market Simulator
+            <span class="hidden sm:inline-block text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+              Jane Street Prep
+            </span>
+          </h1>
+          <p class="text-xs text-slate-400">Interactive Probability &amp; Market-Making Desk</p>
+        </div>
+      </div>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-xs font-mono">
+          <span class="text-slate-400">Round</span>
+          <span id="headerRound" class="text-white font-bold">1</span>
+          <span class="text-slate-600">|</span>
+          <span class="text-slate-400">Cum. PnL</span>
+          <span id="headerCumPnl" class="font-bold text-emerald-400">$0.00</span>
+        </div>
+
+        <button id="openPitchBtn" class="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18" />
+          </svg>
+          How to Pitch This on Your FTTP CV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+    <!-- Left / Primary Trading Column (8 cols on lg) -->
+    <section class="lg:col-span-8 flex flex-col gap-5">
+
+      <!-- Top Portfolio KPI Bar -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-medium">Position</div>
+          <div class="mt-1 flex items-baseline gap-1.5">
+            <span id="kpiPosition" class="text-xl font-mono font-bold text-white">0</span>
+            <span id="kpiPosBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">FLAT</span>
+          </div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Avg Entry: <span id="kpiAvgEntry" class="font-mono text-slate-300">--</span></div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-medium">Cash Flow</div>
+          <div id="kpiCash" class="mt-1 text-xl font-mono font-bold text-white">$0.00</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Current round cash</div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5">
+          <div class="text-[11px] uppercase tracking-wider text-slate-400 font-medium">Round Est. PnL</div>
+          <div id="kpiRoundPnl" class="mt-1 text-xl font-mono font-bold text-emerald-400">$0.00</div>
+          <div class="text-[11px] text-slate-500 mt-0.5">Marked at EV: <span id="kpiMarkEv" class="font-mono text-cyan-300">10.50</span></div>
+        </div>
+
+        <div class="rounded-2xl bg-slate-900 border border-slate-800 p-3.5 flex flex-col justify-between">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 font-medium">Cum. PnL</span>
+            <span id="kpiCumPnl" class="text-xs font-mono font-bold text-emerald-400">$0.00</span>
+          </div>
+          <canvas id="sparklineCanvas" class="w-full h-10 mt-1 rounded-lg bg-slate-950/60"></canvas>
+        </div>
+      </div>
+
+      <!-- Hidden Dice Market Stage -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-5 shadow-xl relative overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span id="stageBadge" class="text-xs font-mono font-semibold px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                STAGE 0 / 3
+              </span>
+              <span class="text-xs text-slate-400" id="stageHint">0 dice revealed. Fair value range: 3 – 18.</span>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-[11px] uppercase tracking-wider text-slate-400">True Expected Value (EV)</div>
+            <div id="liveEvDisplay" class="text-2xl font-mono font-extrabold text-cyan-400">10.50</div>
+          </div>
+        </div>
+
+        <!-- 3 Dice Display -->
+        <div class="grid grid-cols-3 gap-3 sm:gap-5 max-w-md mx-auto my-5">
+          <!-- Die 1 -->
+          <div id="dieCard0" class="aspect-square rounded-2xl bg-slate-950 border-2 border-slate-700/80 flex flex-col items-center justify-center relative shadow-inner transition-all">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-500 absolute top-2">Die 1</span>
+            <div id="dieFace0" class="text-slate-600 font-mono text-4xl font-bold">?</div>
+          </div>
+          <!-- Die 2 -->
+          <div id="dieCard1" class="aspect-square rounded-2xl bg-slate-950 border-2 border-slate-700/80 flex flex-col items-center justify-center relative shadow-inner transition-all">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-500 absolute top-2">Die 2</span>
+            <div id="dieFace1" class="text-slate-600 font-mono text-4xl font-bold">?</div>
+          </div>
+          <!-- Die 3 -->
+          <div id="dieCard2" class="aspect-square rounded-2xl bg-slate-950 border-2 border-slate-700/80 flex flex-col items-center justify-center relative shadow-inner transition-all">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-500 absolute top-2">Die 3</span>
+            <div id="dieFace2" class="text-slate-600 font-mono text-4xl font-bold">?</div>
+          </div>
+        </div>
+
+        <!-- Quote Controls (Bid / Ask Sliders) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-slate-950/70 rounded-2xl p-4 border border-slate-800/80">
+          <!-- Bid Control -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label for="bidInput" class="text-xs font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                Your Bid (Buy At)
+              </label>
+              <input id="bidInput" type="number" step="0.5" min="3" max="17.5" value="9.5"
+                class="w-20 text-right font-mono font-bold text-sm px-2 py-1 rounded-lg bg-slate-900 border border-emerald-500/40 text-emerald-300 focus:outline-none focus:border-emerald-400" />
+            </div>
+            <input id="bidSlider" type="range" step="0.5" min="3" max="17.5" value="9.5" class="w-full bid-slider" />
+            <div class="flex justify-between text-[10px] font-mono text-slate-500 mt-1">
+              <span>3.0</span>
+              <span>10.5</span>
+              <span>17.5</span>
+            </div>
+          </div>
+
+          <!-- Ask Control -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <label for="askInput" class="text-xs font-semibold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+                Your Ask (Sell At)
+              </label>
+              <input id="askInput" type="number" step="0.5" min="3.5" max="18" value="11.5"
+                class="w-20 text-right font-mono font-bold text-sm px-2 py-1 rounded-lg bg-slate-900 border border-rose-500/40 text-rose-300 focus:outline-none focus:border-rose-400" />
+            </div>
+            <input id="askSlider" type="range" step="0.5" min="3.5" max="18" value="11.5" class="w-full ask-slider" />
+            <div class="flex justify-between text-[10px] font-mono text-slate-500 mt-1">
+              <span>3.5</span>
+              <span>10.5</span>
+              <span>18.0</span>
+            </div>
+          </div>
+
+          <!-- Spread & Midpoint Bar -->
+          <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-800/80">
+            <div class="flex items-center gap-3 text-xs font-mono">
+              <span class="text-slate-400">Market:</span>
+              <span id="quoteSummary" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 font-bold text-white">
+                9.50 @ 11.50
+              </span>
+              <span class="text-slate-400">Midpoint: <strong id="midpointVal" class="text-cyan-300">10.50</strong></span>
+            </div>
+            <div class="flex items-center gap-2 text-xs font-mono">
+              <span class="text-slate-400">Spread:</span>
+              <span id="spreadBadge" class="px-2.5 py-1 rounded-lg font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                2.00
+              </span>
+              <span id="spreadRiskTag" class="text-[11px] text-slate-400">(Balanced)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button id="submitQuoteBtn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/20 transition transform active:scale-95 cursor-pointer flex items-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+              </svg>
+              <span id="submitQuoteBtnText">Quote Market &amp; Reveal Die 1</span>
+            </button>
+
+            <button id="newRoundBtn" class="hidden px-5 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-sm shadow-lg shadow-cyan-500/20 transition cursor-pointer">
+              Start Next Round →
+            </button>
+          </div>
+
+          <button id="resetAllBtn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition cursor-pointer">
+            Reset Session
+          </button>
+        </div>
+
+        <!-- End-of-Round Settlement Banner (Hidden until Stage 3) -->
+        <div id="settlementBanner" class="hidden mt-5 rounded-2xl border border-cyan-500/40 bg-cyan-950/30 p-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                🎯 Round Settled — True Fair Value:
+                <span id="settledTrueVal" class="font-mono text-lg text-cyan-300">12</span>
+              </h3>
+              <p id="settledTakeaway" class="text-xs text-slate-300 mt-1 max-w-xl"></p>
+            </div>
+            <div class="flex items-center gap-4 text-right">
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-400">Round PnL</div>
+                <div id="settledRoundPnl" class="text-xl font-mono font-bold text-emerald-400">+$0.00</div>
+              </div>
+              <div>
+                <div class="text-[10px] uppercase tracking-wider text-slate-400">EV Accuracy</div>
+                <div id="settledAccuracy" class="text-xl font-mono font-bold text-amber-300">95%</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Trade Log & Bots Status -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            Live Order Flow &amp; Trade Log
+          </h2>
+          <div class="flex flex-wrap items-center gap-2 text-[10px] font-mono">
+            <span class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30">Arbitrage Bot</span>
+            <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Noise Trader</span>
+            <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">Informed Bot</span>
+          </div>
+        </div>
+
+        <div id="tradeLog" class="space-y-1.5 max-h-56 overflow-y-auto pr-1 font-mono text-xs">
+          <div class="text-slate-500 text-center py-6 border border-dashed border-slate-800 rounded-xl">
+            No trades yet. Set your Bid &amp; Ask above, then click <strong class="text-slate-300">Quote Market</strong>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Educational Panel ("Math Behind This" + Bots Guide) -->
+    <aside class="lg:col-span-4 flex flex-col gap-5">
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden flex flex-col">
+        <!-- Tab Headers -->
+        <div class="flex border-b border-slate-800 bg-slate-950/60">
+          <button data-tab="math" class="tab-btn flex-1 py-3 text-xs font-bold uppercase tracking-wider text-cyan-400 border-b-2 border-cyan-400 bg-slate-900/60 transition cursor-pointer">
+            Math Behind This
+          </button>
+          <button data-tab="concepts" class="tab-btn flex-1 py-3 text-xs font-bold uppercase tracking-wider text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition cursor-pointer">
+            Plain English
+          </button>
+          <button data-tab="bots" class="tab-btn flex-1 py-3 text-xs font-bold uppercase tracking-wider text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition cursor-pointer">
+            Meet the Bots
+          </button>
+        </div>
+
+        <!-- Tab 1: Math Behind This -->
+        <div id="tab-math" class="tab-content p-4 space-y-4">
+          <div class="rounded-xl bg-slate-950 border border-cyan-500/30 p-3.5">
+            <div class="text-[10px] uppercase tracking-wider text-cyan-400 font-semibold mb-1">Live EV Formula</div>
+            <div id="evFormulaDisplay" class="font-mono text-sm text-white font-bold">
+              0 + (3 × 3.5) = 10.50
+            </div>
+            <p class="text-[11px] text-slate-400 mt-2 leading-relaxed">
+              Every unrevealed fair 6-sided die has an average (expected) value of
+              <span class="font-mono text-slate-200">(1+2+3+4+5+6)/6 = 3.5</span>.
+            </p>
+          </div>
+
+          <div class="space-y-2.5 text-xs">
+            <div class="flex justify-between items-center py-2 border-b border-slate-800/80">
+              <span class="text-slate-400">Revealed Dice Sum</span>
+              <span id="mathRevealedSum" class="font-mono font-bold text-white">0</span>
+            </div>
+            <div class="flex justify-between items-center py-2 border-b border-slate-800/80">
+              <span class="text-slate-400">Hidden Dice Left</span>
+              <span id="mathHiddenCount" class="font-mono font-bold text-white">3</span>
+            </div>
+            <div class="flex justify-between items-center py-2 border-b border-slate-800/80">
+              <span class="text-slate-400">Possible True Range</span>
+              <span id="mathPossibleRange" class="font-mono font-bold text-amber-300">3 – 18</span>
+            </div>
+            <div class="flex justify-between items-center py-2">
+              <span class="text-slate-400">Your Quote Edge vs EV</span>
+              <span id="mathQuoteEdge" class="font-mono font-bold text-emerald-400">Centered (0.00)</span>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-950/70 border border-slate-800 p-3 text-xs text-slate-300 leading-relaxed">
+            <strong class="text-white block mb-1">💡 Pro Tip for Market Makers:</strong>
+            As more dice are revealed, uncertainty shrinks! Early on (0–1 dice revealed), keep a wider spread (e.g., 2.0–3.0) to protect yourself from surprises. Later (2 dice revealed), you can tighten it.
+          </div>
+        </div>
+
+        <!-- Tab 2: Plain English Concepts -->
+        <div id="tab-concepts" class="tab-content hidden p-4 space-y-3 text-xs leading-relaxed">
+          <div class="rounded-xl bg-slate-950 p-3 border border-slate-800">
+            <h4 class="font-bold text-cyan-300 mb-1">Expected Value (EV)</h4>
+            <p class="text-slate-300">Your best mathematical guess for the final sum of the 3 dice. It's the anchor for both your Bid and Ask prices.</p>
+          </div>
+          <div class="rounded-xl bg-slate-950 p-3 border border-slate-800">
+            <h4 class="font-bold text-emerald-300 mb-1">Bid-Ask Spread</h4>
+            <p class="text-slate-300">The gap between what you'll pay to buy (Bid) and what you'll accept to sell (Ask). If you buy at 9.5 and sell at 11.5, you pocket a <strong>2.0 spread</strong>!</p>
+          </div>
+          <div class="rounded-xl bg-slate-950 p-3 border border-slate-800">
+            <h4 class="font-bold text-amber-300 mb-1">Inventory Risk</h4>
+            <p class="text-slate-300">If you accidentally buy too many contracts (long) and the dice turn out low, you lose money. Good traders lower their Bid &amp; Ask slightly to encourage bots to buy from them.</p>
+          </div>
+          <div class="rounded-xl bg-slate-950 p-3 border border-slate-800">
+            <h4 class="font-bold text-rose-300 mb-1">Adverse Selection</h4>
+            <p class="text-slate-300">When someone knows something you don't! The <em>Informed Bot</em> peeks at a noisy hint of the true sum. If your spread is too tight, it will only trade with you when you're wrong.</p>
+          </div>
+        </div>
+
+        <!-- Tab 3: Meet the Bots -->
+        <div id="tab-bots" class="tab-content hidden p-4 space-y-3 text-xs leading-relaxed">
+          <div class="rounded-xl bg-slate-950 p-3 border border-purple-500/30">
+            <div class="flex items-center justify-between mb-1">
+              <h4 class="font-bold text-purple-300">Arbitrage Bot</h4>
+              <span class="text-[10px] font-mono text-slate-400">Strict EV</span>
+            </div>
+            <p class="text-slate-300">Knows the exact public Expected Value. If your Bid is higher than EV, it immediately sells to you. If your Ask is lower than EV, it buys from you.</p>
+          </div>
+          <div class="rounded-xl bg-slate-950 p-3 border border-amber-500/30">
+            <div class="flex items-center justify-between mb-1">
+              <h4 class="font-bold text-amber-300">Noise Trader</h4>
+              <span class="text-[10px] font-mono text-slate-400">Random</span>
+            </div>
+            <p class="text-slate-300">Trades emotionally or for random reasons. This is where market makers earn their spread—as long as the spread isn't absurdly wide.</p>
+          </div>
+          <div class="rounded-xl bg-slate-950 p-3 border border-rose-500/30">
+            <div class="flex items-center justify-between mb-1">
+              <h4 class="font-bold text-rose-300">Informed Bot</h4>
+              <span class="text-[10px] font-mono text-slate-400">Sneaky</span>
+            </div>
+            <p class="text-slate-300">Has a rough, noisy hint of the true final sum. If it eagerly buys your Ask or hits your Bid, watch out—your fair value estimate might be off!</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mini Round History -->
+      <div class="rounded-2xl bg-slate-900 border border-slate-800 p-4">
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">Session Round History</h3>
+        <div id="roundHistoryList" class="space-y-1.5 text-xs font-mono max-h-36 overflow-y-auto">
+          <div class="text-slate-500 italic text-center py-3">Completed rounds appear here.</div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- CV Pitch Modal -->
+  <div id="pitchModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+    <div class="w-full max-w-lg rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-950/60">
+        <h3 class="text-base font-bold text-white flex items-center gap-2">
+          <span class="text-amber-400">★</span>
+          How to Pitch This on Your FTTP CV
+        </h3>
+        <button id="closePitchBtn" class="text-slate-400 hover:text-white transition cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-sm">
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-semibold uppercase tracking-wider text-emerald-400">Ready-to-Use CV Bullet Point</span>
+            <button id="copyCvBtn" class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition cursor-pointer">
+              Copy
+            </button>
+          </div>
+          <div id="cvBulletText" class="rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-slate-200 text-xs sm:text-sm leading-relaxed">
+            <strong>FTTP Mock Market Simulator (Web App):</strong> Built an interactive probability and market-making simulator featuring progressive Bayesian-style expected value updates on hidden dice and three algorithmic trading bots (arbitrage, noise, and informed). Implemented real-time position tracking, bid-ask spread risk controls, PnL settlement, and a cumulative performance sparkline to build intuition for adverse selection and inventory management.
+          </div>
+        </div>
+
+        <div>
+          <span class="text-xs font-semibold uppercase tracking-wider text-cyan-400 block mb-1.5">How to Explain It in 20 Seconds (Interview / Application)</span>
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            “Because I’m new to coding and finance, I wanted to learn by building. I created a browser-based market-making game where you quote Bid and Ask prices on 3 hidden dice while competing against Arbitrage, Noise, and Informed bots. It taught me why traders dynamically update Expected Value as new information arrives and widen spreads to protect against adverse selection.”
+          </p>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-800 bg-slate-950/60 flex justify-end">
+        <button id="closePitchBtn2" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition cursor-pointer">
+          Got it!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-slate-800 border border-emerald-500/40 text-emerald-300 text-xs font-semibold shadow-xl">
+    Copied to clipboard!
+  </div>
+
+  <script>
+    // =========================================================================
+    // FTTP Mock Market Simulator - Core Game Logic & State
+    // =========================================================================
+    const state = {
+      roundNumber: 1,
+      stage: 0, // 0, 1, 2, or 3 (3 = settled)
+      dice: [1, 1, 1],
+      revealed: [false, false, false],
+      bid: 9.5,
+      ask: 11.5,
+      position: 0,       // positive = long, negative = short
+      cash: 0,           // cash flow in current round
+      avgEntryPrice: 0,
+      trades: [],
+      cumPnl: 0,
+      pnlHistory: [0],   // for sparkline
+      roundHistory: [],
+      stageMidpoints: [], // used for EV accuracy scoring
+      stageTrueEvs: [],
+    };
+
+    // Helper: Roll a fair 6-sided die
+    function rollDie() {
+      return Math.floor(Math.random() * 6) + 1;
+    }
+
+    // Helper: Render die pips using clean inline SVG
+    function getDieSvg(value) {
+      const pipMap = {
+        1: [[50, 50]],
+        2: [[28, 28], [72, 72]],
+        3: [[28, 28], [50, 50], [72, 72]],
+        4: [[28, 28], [72, 28], [28, 72], [72, 72]],
+        5: [[28, 28], [72, 28], [50, 50], [28, 72], [72, 72]],
+        6: [[28, 25], [72, 25], [28, 50], [72, 50], [28, 75], [72, 75]]
+      };
+      const pips = pipMap[value] || [];
+      const circles = pips.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="8.5" fill="currentColor" />`).join('');
+      return `<svg viewBox="0 0 100 100" class="w-14 h-14 sm:w-16 sm:h-16 text-cyan-300">${circles}</svg>`;
+    }
+
+    // Format currency
+    function fmtMoney(val) {
+      const sign = val > 0 ? '+' : val < 0 ? '-' : '';
+      return `${sign}$${Math.abs(val).toFixed(2)}`;
+    }
+
+    // Calculate current public Expected Value (EV) based on revealed dice
+    function getCurrentEV() {
+      let sum = 0;
+      let hidden = 0;
+      for (let i = 0; i < 3; i++) {
+        if (state.revealed[i]) sum += state.dice[i];
+        else hidden++;
+      }
+      return {
+        sum,
+        hidden,
+        ev: sum + hidden * 3.5,
+        minVal: sum + hidden * 1,
+        maxVal: sum + hidden * 6
+      };
+    }
+
+    // Initialize a new round
+    function startNewRound() {
+      state.stage = 0;
+      state.dice = [rollDie(), rollDie(), rollDie()];
+      state.revealed = [false, false, false];
+      state.position = 0;
+      state.cash = 0;
+      state.avgEntryPrice = 0;
+      state.trades = [];
+      state.stageMidpoints = [];
+      state.stageTrueEvs = [];
+
+      // Reset quote to default centered around 10.5
+      state.bid = 9.5;
+      state.ask = 11.5;
+      syncInputsFromState();
+
+      document.getElementById('settlementBanner').classList.add('hidden');
+      document.getElementById('submitQuoteBtn').classList.remove('hidden');
+      document.getElementById('newRoundBtn').classList.add('hidden');
+      document.getElementById('submitQuoteBtnText').textContent = 'Quote Market & Reveal Die 1';
+
+      renderAll();
+    }
+
+    // Execute bot trading decisions against player's current Bid & Ask
+    function runBotOrders(publicEV) {
+      const trueSum = state.dice[0] + state.dice[1] + state.dice[2];
+      const newTrades = [];
+
+      // 1. Arbitrage Bot: Strict public EV
+      if (state.bid > publicEV + 0.01) {
+        newTrades.push({ bot: 'Arbitrage Bot', side: 'SOLD TO YOU', price: state.bid, qty: 1, tagColor: 'purple' });
+      } else if (state.ask < publicEV - 0.01) {
+        newTrades.push({ bot: 'Arbitrage Bot', side: 'BOUGHT FROM YOU', price: state.ask, qty: 1, tagColor: 'purple' });
+      }
+
+      // 2. Noise Trader: Random order if spread is reasonable
+      const spread = state.ask - state.bid;
+      const noiseProb = spread <= 2.5 ? 0.85 : spread <= 4.5 ? 0.5 : 0.2;
+      if (Math.random() < noiseProb) {
+        const botSells = Math.random() < 0.5;
+        newTrades.push({
+          bot: 'Noise Trader',
+          side: botSells ? 'SOLD TO YOU' : 'BOUGHT FROM YOU',
+          price: botSells ? state.bid : state.ask,
+          qty: 1,
+          tagColor: 'amber'
+        });
+      }
+
+      // 3. Informed Bot: Gets a noisy signal of trueSum
+      const noisySignal = trueSum + (Math.random() * 2.4 - 1.2);
+      if (noisySignal < state.bid - 0.15) {
+        newTrades.push({ bot: 'Informed Bot', side: 'SOLD TO YOU', price: state.bid, qty: 1, tagColor: 'rose' });
+      } else if (noisySignal > state.ask + 0.15) {
+        newTrades.push({ bot: 'Informed Bot', side: 'BOUGHT FROM YOU', price: state.ask, qty: 1, tagColor: 'rose' });
+      }
+
+      // Apply trades to player's position & cash
+      newTrades.forEach(t => {
+        const isPlayerBuy = t.side === 'SOLD TO YOU'; // Bot sold to player -> player bought
+        const oldPos = state.position;
+
+        if (isPlayerBuy) {
+          state.cash -= t.price * t.qty;
+          state.position += t.qty;
+          if (oldPos >= 0) {
+            state.avgEntryPrice = ((oldPos * state.avgEntryPrice) + (t.qty * t.price)) / state.position;
+          } else if (state.position === 0) {
+            state.avgEntryPrice = 0;
+          }
+        } else {
+          state.cash += t.price * t.qty;
+          state.position -= t.qty;
+          if (oldPos <= 0) {
+            state.avgEntryPrice = ((Math.abs(oldPos) * state.avgEntryPrice) + (t.qty * t.price)) / Math.abs(state.position);
+          } else if (state.position === 0) {
+            state.avgEntryPrice = 0;
+          }
+        }
+
+        state.trades.unshift({
+          stage: state.stage + 1,
+          ...t,
+          isPlayerBuy
+        });
+      });
+    }
+
+    // Handle Quote Submit & Reveal Next Die
+    function handleQuoteAndReveal() {
+      if (state.stage >= 3) return;
+
+      const { ev } = getCurrentEV();
+      const mid = (state.bid + state.ask) / 2;
+      state.stageMidpoints.push(mid);
+      state.stageTrueEvs.push(ev);
+
+      // Run bots against the player's quote
+      runBotOrders(ev);
+
+      // Reveal next die
+      state.revealed[state.stage] = true;
+      const revealedCard = document.getElementById(`dieCard${state.stage}`);
+      revealedCard.classList.remove('animate-dice-reveal');
+      void revealedCard.offsetWidth; // trigger reflow
+      revealedCard.classList.add('animate-dice-reveal');
+
+      state.stage++;
+
+      if (state.stage < 3) {
+        // Suggest updated centered midpoint slightly? Let player adjust!
+        document.getElementById('submitQuoteBtnText').textContent = `Quote Market & Reveal Die ${state.stage + 1}`;
+      } else {
+        // End of round settlement
+        settleRound();
+      }
+
+      renderAll();
+    }
+
+    // Settle positions at the true sum of all 3 dice
+    function settleRound() {
+      const trueSum = state.dice[0] + state.dice[1] + state.dice[2];
+      const roundPnl = state.cash + (state.position * trueSum);
+      state.cumPnl += roundPnl;
+      state.pnlHistory.push(state.cumPnl);
+
+      // Compute EV accuracy score (based on average absolute error vs public EV)
+      let totalErr = 0;
+      for (let i = 0; i < state.stageMidpoints.length; i++) {
+        totalErr += Math.abs(state.stageMidpoints[i] - state.stageTrueEvs[i]);
+      }
+      const avgErr = state.stageMidpoints.length ? totalErr / state.stageMidpoints.length : 0;
+      const accuracy = Math.max(0, Math.round(100 - avgErr * 15));
+
+      // Save to history
+      state.roundHistory.unshift({
+        round: state.roundNumber,
+        dice: [...state.dice],
+        trueSum,
+        roundPnl,
+        accuracy
+      });
+
+      // Short takeaway insight
+      let takeaway = '';
+      if (roundPnl > 0) {
+        takeaway = 'Strong round! Your spread captured edge from order flow while staying close to Expected Value.';
+      } else if (roundPnl < 0 && Math.abs(state.position) >= 2) {
+        takeaway = 'Inventory risk hit you this round. Next time, try shifting your Bid/Ask slightly to balance your position.';
+      } else if (roundPnl < 0) {
+        takeaway = 'Adverse selection likely hurt your PnL. Watch out for the Informed Bot when your spread is tight.';
+      } else {
+        takeaway = 'Flat round! Try tightening your spread slightly if no bots are trading with you.';
+      }
+
+      document.getElementById('settledTrueVal').textContent = trueSum;
+      document.getElementById('settledRoundPnl').textContent = fmtMoney(roundPnl);
+      document.getElementById('settledRoundPnl').className = `text-xl font-mono font-bold ${roundPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('settledAccuracy').textContent = `${accuracy}%`;
+      document.getElementById('settledTakeaway').textContent = takeaway;
+
+      document.getElementById('settlementBanner').classList.remove('hidden');
+      document.getElementById('submitQuoteBtn').classList.add('hidden');
+      document.getElementById('newRoundBtn').classList.remove('hidden');
+      state.roundNumber++;
+    }
+
+    // Draw Cumulative PnL Sparkline using HTML5 Canvas
+    function drawSparkline() {
+      const canvas = document.getElementById('sparklineCanvas');
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const pts = state.pnlHistory;
+      if (pts.length < 2) {
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(4, h / 2);
+        ctx.lineTo(w - 4, h / 2);
+        ctx.stroke();
+        return;
+      }
+
+      const min = Math.min(...pts, 0);
+      const max = Math.max(...pts, 0);
+      const range = max - min || 1;
+      const pad = 5;
+
+      // Zero baseline
+      const zeroY = h - pad - ((0 - min) / range) * (h - pad * 2);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 2]);
+      ctx.beginPath();
+      ctx.moveTo(0, zeroY);
+      ctx.lineTo(w, zeroY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Line
+      const isPositive = pts[pts.length - 1] >= 0;
+      ctx.strokeStyle = isPositive ? '#10b981' : '#f43f5e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      pts.forEach((v, i) => {
+        const x = pad + (i / (pts.length - 1)) * (w - pad * 2);
+        const y = h - pad - ((v - min) / range) * (h - pad * 2);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    // Sync sliders & number inputs
+    function syncInputsFromState() {
+      document.getElementById('bidSlider').value = state.bid;
+      document.getElementById('bidInput').value = state.bid.toFixed(1);
+      document.getElementById('askSlider').value = state.ask;
+      document.getElementById('askInput').value = state.ask.toFixed(1);
+      updateQuoteUI();
+    }
+
+    // Update quote summary, spread, midpoint, and math edge
+    function updateQuoteUI() {
+      const spread = state.ask - state.bid;
+      const mid = (state.bid + state.ask) / 2;
+      const { ev } = getCurrentEV();
+      const edge = mid - ev;
+
+      document.getElementById('quoteSummary').textContent = `${state.bid.toFixed(2)} @ ${state.ask.toFixed(2)}`;
+      document.getElementById('midpointVal').textContent = mid.toFixed(2);
+      document.getElementById('spreadBadge').textContent = spread.toFixed(2);
+
+      let riskTag = '(Balanced)';
+      let badgeCls = 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+      if (spread <= 1.0) {
+        riskTag = '(Tight – High Adverse Selection)';
+        badgeCls = 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+      } else if (spread >= 3.5) {
+        riskTag = '(Wide – Safe, Fewer Trades)';
+        badgeCls = 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+      }
+      document.getElementById('spreadBadge').className = `px-2.5 py-1 rounded-lg font-bold border ${badgeCls}`;
+      document.getElementById('spreadRiskTag').textContent = riskTag;
+
+      const edgeEl = document.getElementById('mathQuoteEdge');
+      if (Math.abs(edge) < 0.05) {
+        edgeEl.textContent = 'Centered (0.00)';
+        edgeEl.className = 'font-mono font-bold text-cyan-300';
+      } else if (edge > 0) {
+        edgeEl.textContent = `Skewed High (+${edge.toFixed(2)})`;
+        edgeEl.className = 'font-mono font-bold text-amber-300';
+      } else {
+        edgeEl.textContent = `Skewed Low (${edge.toFixed(2)})`;
+        edgeEl.className = 'font-mono font-bold text-amber-300';
+      }
+    }
+
+    // Master Render Function
+    function renderAll() {
+      const { sum, hidden, ev, minVal, maxVal } = getCurrentEV();
+
+      // Header
+      document.getElementById('headerRound').textContent = state.stage === 3 ? state.roundNumber - 1 : state.roundNumber;
+      const cumEl = document.getElementById('headerCumPnl');
+      cumEl.textContent = fmtMoney(state.cumPnl);
+      cumEl.className = `font-bold ${state.cumPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      // KPIs
+      document.getElementById('kpiPosition').textContent = state.position > 0 ? `+${state.position}` : state.position;
+      const posBadge = document.getElementById('kpiPosBadge');
+      if (state.position > 0) {
+        posBadge.textContent = 'LONG';
+        posBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300';
+      } else if (state.position < 0) {
+        posBadge.textContent = 'SHORT';
+        posBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300';
+      } else {
+        posBadge.textContent = 'FLAT';
+        posBadge.className = 'text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-400';
+      }
+      document.getElementById('kpiAvgEntry').textContent = state.position === 0 ? '--' : state.avgEntryPrice.toFixed(2);
+      document.getElementById('kpiCash').textContent = fmtMoney(state.cash);
+
+      const estRoundPnl = state.cash + state.position * ev;
+      const rPnlEl = document.getElementById('kpiRoundPnl');
+      rPnlEl.textContent = fmtMoney(estRoundPnl);
+      rPnlEl.className = `mt-1 text-xl font-mono font-bold ${estRoundPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('kpiMarkEv').textContent = ev.toFixed(2);
+
+      const kpiCum = document.getElementById('kpiCumPnl');
+      kpiCum.textContent = fmtMoney(state.cumPnl);
+      kpiCum.className = `text-xs font-mono font-bold ${state.cumPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      // Stage & EV
+      document.getElementById('stageBadge').textContent = state.stage === 3 ? 'SETTLED (3 / 3)' : `STAGE ${state.stage} / 3`;
+      document.getElementById('stageHint').textContent =
+        state.stage === 3
+          ? 'All 3 dice revealed! Review your takeaway below.'
+          : `${state.stage} ${state.stage === 1 ? 'die' : 'dice'} revealed. Fair value range: ${minVal} – ${maxVal}.`;
+      document.getElementById('liveEvDisplay').textContent = ev.toFixed(2);
+
+      // Dice Cards
+      for (let i = 0; i < 3; i++) {
+        const card = document.getElementById(`dieCard${i}`);
+        const face = document.getElementById(`dieFace${i}`);
+        if (state.revealed[i]) {
+          card.className = 'aspect-square rounded-2xl bg-gradient-to-br from-slate-800 to-slate-900 border-2 border-cyan-500/60 flex flex-col items-center justify-center relative shadow-lg shadow-cyan-500/10 transition-all';
+          face.innerHTML = getDieSvg(state.dice[i]);
+        } else {
+          card.className = 'aspect-square rounded-2xl bg-slate-950 border-2 border-slate-700/80 flex flex-col items-center justify-center relative shadow-inner transition-all';
+          face.innerHTML = '?';
+          face.className = 'text-slate-600 font-mono text-4xl font-bold';
+        }
+      }
+
+      // Math Tab
+      document.getElementById('evFormulaDisplay').textContent = `${sum} + (${hidden} × 3.5) = ${ev.toFixed(2)}`;
+      document.getElementById('mathRevealedSum').textContent = sum;
+      document.getElementById('mathHiddenCount').textContent = hidden;
+      document.getElementById('mathPossibleRange').textContent = `${minVal} – ${maxVal}`;
+
+      // Trade Log
+      const logEl = document.getElementById('tradeLog');
+      if (state.trades.length === 0) {
+        logEl.innerHTML = `<div class="text-slate-500 text-center py-6 border border-dashed border-slate-800 rounded-xl">No trades yet. Set your Bid &amp; Ask above, then click <strong class="text-slate-300">Quote Market</strong>.</div>`;
+      } else {
+        logEl.innerHTML = state.trades.map(t => {
+          const badgeClass =
+            t.tagColor === 'purple' ? 'bg-purple-500/15 text-purple-300 border-purple-500/30' :
+            t.tagColor === 'amber' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' :
+            'bg-rose-500/15 text-rose-300 border-rose-500/30';
+          const sideClass = t.isPlayerBuy ? 'text-emerald-400' : 'text-rose-400';
+          return `
+            <div class="animate-trade flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950 border border-slate-800/80">
+              <div class="flex items-center gap-2">
+                <span class="text-slate-500">S${t.stage}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] border ${badgeClass}">${t.bot}</span>
+                <span class="font-bold ${sideClass}">${t.side}</span>
+              </div>
+              <div class="text-white font-bold">1 @ ${t.price.toFixed(2)}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // Round History
+      const histEl = document.getElementById('roundHistoryList');
+      if (state.roundHistory.length > 0) {
+        histEl.innerHTML = state.roundHistory.map(r => `
+          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800/70">
+            <span class="text-slate-400">R${r.round} [${r.dice.join(',')}] = <strong class="text-white">${r.trueSum}</strong></span>
+            <span class="${r.roundPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'} font-bold">${fmtMoney(r.roundPnl)}</span>
+          </div>
+        `).join('');
+      }
+
+      updateQuoteUI();
+      drawSparkline();
+    }
+
+    // Event Listeners
+    function bindEvents() {
+      const bidSlider = document.getElementById('bidSlider');
+      const bidInput = document.getElementById('bidInput');
+      const askSlider = document.getElementById('askSlider');
+      const askInput = document.getElementById('askInput');
+
+      function setBid(val) {
+        let v = Math.min(Math.max(parseFloat(val) || 3, 3), 17.5);
+        state.bid = v;
+        if (state.ask <= state.bid) {
+          state.ask = Math.min(18, state.bid + 0.5);
+        }
+        syncInputsFromState();
+      }
+
+      function setAsk(val) {
+        let v = Math.min(Math.max(parseFloat(val) || 18, 3.5), 18);
+        state.ask = v;
+        if (state.bid >= state.ask) {
+          state.bid = Math.max(3, state.ask - 0.5);
+        }
+        syncInputsFromState();
+      }
+
+      bidSlider.addEventListener('input', e => setBid(e.target.value));
+      bidInput.addEventListener('change', e => setBid(e.target.value));
+      askSlider.addEventListener('input', e => setAsk(e.target.value));
+      askInput.addEventListener('change', e => setAsk(e.target.value));
+
+      document.getElementById('submitQuoteBtn').addEventListener('click', handleQuoteAndReveal);
+      document.getElementById('newRoundBtn').addEventListener('click', startNewRound);
+
+      document.getElementById('resetAllBtn').addEventListener('click', () => {
+        state.roundNumber = 1;
+        state.cumPnl = 0;
+        state.pnlHistory = [0];
+        state.roundHistory = [];
+        document.getElementById('roundHistoryList').innerHTML = '<div class="text-slate-500 italic text-center py-3">Completed rounds appear here.</div>';
+        startNewRound();
+      });
+
+      // Right Panel Tabs
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-tab');
+          document.querySelectorAll('.tab-btn').forEach(b => {
+            b.className = 'tab-btn flex-1 py-3 text-xs font-bold uppercase tracking-wider text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition cursor-pointer';
+          });
+          btn.className = 'tab-btn flex-1 py-3 text-xs font-bold uppercase tracking-wider text-cyan-400 border-b-2 border-cyan-400 bg-slate-900/60 transition cursor-pointer';
+
+          document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+          document.getElementById(`tab-${target}`).classList.remove('hidden');
+        });
+      });
+
+      // Pitch Modal
+      const modal = document.getElementById('pitchModal');
+      document.getElementById('openPitchBtn').addEventListener('click', () => modal.classList.remove('hidden'));
+      document.getElementById('closePitchBtn').addEventListener('click', () => modal.classList.add('hidden'));
+      document.getElementById('closePitchBtn2').addEventListener('click', () => modal.classList.add('hidden'));
+      modal.addEventListener('click', e => {
+        if (e.target === modal) modal.classList.add('hidden');
+      });
+
+      // Copy CV Bullet (uses document.execCommand for iframe compatibility)
+      document.getElementById('copyCvBtn').addEventListener('click', () => {
+        const text = document.getElementById('cvBulletText').innerText;
+        const temp = document.createElement('textarea');
+        temp.value = text;
+        document.body.appendChild(temp);
+        temp.select();
+        try {
+          document.execCommand('copy');
+          const toast = document.getElementById('toast');
+          toast.classList.remove('hidden');
+          setTimeout(() => toast.classList.add('hidden'), 2000);
+        } catch (err) {
+          console.error('Copy failed', err);
+        }
+        document.body.removeChild(temp);
+      });
+
+      window.addEventListener('resize', drawSparkline);
+    }
+
+    // Boot
+    window.addEventListener('load', () => {
+      bindEvents();
+      startNewRound();
+    });
+  </script>
+</body>
+</html>
